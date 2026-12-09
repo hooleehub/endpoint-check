@@ -327,3 +327,47 @@ export function diagnose(probe) {
   if (probe.status >= 200 && probe.status < 300) return 'ok';
   return 'unknown';
 }
+/**
+ * GET {base}/models without any credentials.
+ *
+ * This answers a different question from probeModels: does this path exist at
+ * all? Some services authenticate before routing, in which case an invalid key
+ * hides a wrong path behind a 401 and the 404 never surfaces. Asking with no
+ * key at all is the only way to tell those two orders apart.
+ *
+ * @param {{ baseUrl: string, timeoutMs?: number, fetchImpl?: typeof fetch }} options
+ */
+export async function probeRoute(options) {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  const normalized = normalizeBaseUrl(options.baseUrl);
+  if (normalized.error) {
+    return { reached: false, error: normalized.error, status: 0, ms: 0, authFirst: false };
+  }
+
+  const started = Date.now();
+  let response;
+  try {
+    response = await fetchImpl(normalized.baseUrl + '/models', {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    return { reached: false, error: classifyFailure(error), status: 0, ms: Date.now() - started, authFirst: false };
+  }
+
+  await readLimited(response);
+
+  return {
+    reached: true,
+    error: null,
+    status: response.status,
+    ms: Date.now() - started,
+    // A 401/403 with no credentials means the request was rejected before the
+    // router could answer, so this result says nothing about the path. Only a
+    // 404 is proof that the path does not exist; a 200 is proof that it does.
+    rejectedBeforeRouting: response.status === 401 || response.status === 403,
+  };
+}

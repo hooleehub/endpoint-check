@@ -89,12 +89,20 @@ Failing, with the one fix that applies:
   ✓ base_url  https://api.openai.com/v1
   ✓ reach     HTTP 401 in 1130 ms
   ✗ models    HTTP 401
+  ✗ path      without credentials: 401 — rejected before routing; this says nothing about the path
 
   FAIL  Authentication failed (401/403). Use a fresh key, without stray whitespace.
 
   Copy a fresh key from the console; confirm no stray whitespace.
   Test with curl once to rule out the client.
 ```
+
+That `path` line is the reason this tool exists. When auth fails, it repeats the
+request **with no credentials at all**, because that request is judged by the
+router instead of the auth middleware. If the unauthenticated attempt comes back
+`404`, your path is wrong too — a new key would not have fixed it. If it comes
+back `401`, the service authenticates before routing and this run can tell you
+nothing about the path either way.
 
 ## Exit codes
 
@@ -160,6 +168,9 @@ Most vendors check authentication before routing. With an invalid key you get `4
 
 **Is 429 a key problem?**
 No. `429` means rate limited — requests per minute (RPM) or tokens per minute (TPM) exceeded. Rotating keys does not help. Lower concurrency, add exponential backoff, or move to a higher tier.
+
+**What does the `path` step mean?**
+When the authenticated request fails with 401 or 403, the tool repeats it without credentials. That second request is answered by the router, not the auth middleware, so it can reveal a path that the invalid key was hiding. A `404` there means the path is wrong as well as the key. A `401` there means the service authenticates before routing, and no status code can settle the path question — you need a working key.
 
 **Which model should I pass to `--model`?**
 Any model the endpoint actually serves. If you are unsure, run once without `--model` — the `models` step reports how many models the endpoint exposes, which confirms the key is fine even if you skip the streaming test.

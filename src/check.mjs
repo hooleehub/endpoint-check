@@ -6,10 +6,10 @@
  * imports probe.mjs directly, so both surfaces agree on every diagnosis.
  */
 
-import { diagnose, probeModels, probeStream } from './probe.mjs';
+import { diagnose, probeModels, probeRoute, probeStream } from './probe.mjs';
 
 export { countModels, diagnose, isBlockedHostname, normalizeBaseUrl } from './probe.mjs';
-export { probeModels, probeStream } from './probe.mjs';
+export { probeModels, probeRoute, probeStream } from './probe.mjs';
 
 /**
  * Run every check against one endpoint.
@@ -46,7 +46,7 @@ export async function checkEndpoint(options) {
     return { ok: false, verdict: models.error, steps, baseUrl, modelCount: 0 };
   }
 
-  const verdict = diagnose(models);
+  let verdict = diagnose(models);
   steps.push({ id: 'reach', ok: true, status: models.status, ms: models.ms, detail: 'HTTP ' + models.status });
   steps.push({
     id: 'models',
@@ -55,6 +55,31 @@ export async function checkEndpoint(options) {
     count: models.modelCount,
     detail: models.ok ? 'HTTP 200' : 'HTTP ' + models.status,
   });
+
+  // An invalid key can hide a wrong path: services that authenticate before
+  // routing answer 401 for every URL. Ask once with no credentials at all —
+  // that request is judged by the router, not the auth middleware.
+  if (!models.ok && (models.status === 401 || models.status === 403)) {
+    const route = await probeRoute(options);
+    if (route.reached && route.status === 404) {
+      verdict = 'path';
+      steps.push({
+        id: 'route',
+        ok: false,
+        status: 404,
+        detail: 'without credentials: 404 — the path is wrong as well as the key',
+      });
+    } else if (route.reached && route.rejectedBeforeRouting) {
+      steps.push({
+        id: 'route',
+        ok: false,
+        status: route.status,
+        detail: 'without credentials: ' + route.status + ' — rejected before routing; this says nothing about the path',
+      });
+    } else if (route.reached) {
+      steps.push({ id: 'route', ok: true, status: route.status, detail: 'without credentials: HTTP ' + route.status });
+    }
+  }
 
   const summary = { ok: verdict === 'ok', verdict, steps, baseUrl, modelCount: models.modelCount };
   if (verdict !== 'ok') return summary;

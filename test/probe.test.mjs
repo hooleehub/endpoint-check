@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { countModels, diagnose, normalizeBaseUrl, probeModels, probeStream } from '../src/probe.mjs';
+import { checkEndpoint } from '../src/check.mjs';
+import { countModels, diagnose, normalizeBaseUrl, probeModels, probeRoute, probeStream } from '../src/probe.mjs';
 
 const jsonResponse = (payload, status = 200) =>
   new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
@@ -110,6 +111,63 @@ test('probeStream flags a JSON reply as not streaming', async () => {
 test('probeStream requires a model name', async () => {
   const result = await probeStream({ baseUrl: 'https://api.example.com', apiKey: 'sk-test', model: '' });
   assert.equal(result.error, 'missing-model');
+});
+
+test('probeRoute sends no credentials and reports a missing path as 404', async () => {
+  const result = await probeRoute({
+    baseUrl: 'https://api.example.com/v1',
+    fetchImpl: async (url, init) => {
+      assert.equal(url, 'https://api.example.com/v1/models');
+      assert.equal(init.headers.authorization, undefined);
+      return jsonResponse({ error: 'not found' }, 404);
+    },
+  });
+
+  assert.equal(result.status, 404);
+  assert.equal(result.rejectedBeforeRouting, false);
+});
+
+test('probeRoute flags a pre-routing rejection, which says nothing about the path', async () => {
+  for (const status of [401, 403]) {
+    const result = await probeRoute({
+      baseUrl: 'https://api.example.com/v1',
+      fetchImpl: async () => jsonResponse({ error: 'unauthorized' }, status),
+    });
+    assert.equal(result.status, status);
+    assert.equal(result.rejectedBeforeRouting, true, 'HTTP ' + status + ' must not be read as "path exists"');
+  }
+});
+
+test('checkEndpoint reclassifies 401 as a path problem when the unauthenticated probe 404s', async () => {
+  const result = await checkEndpoint({
+    baseUrl: 'https://api.example.com/doubled/v1',
+    apiKey: 'sk-bad',
+    fetchImpl: async (url, init) => {
+      // With a key: auth rejects first. Without one: the router answers and the
+      // path does not exist.
+      if (init.headers.authorization) return jsonResponse({ error: 'invalid key' }, 401);
+      return jsonResponse({ error: 'not found' }, 404);
+    },
+  });
+
+  assert.equal(result.verdict, 'path');
+  assert.equal(result.ok, false);
+  const routeStep = result.steps.find((step) => step.id === 'route');
+  assert.ok(routeStep, 'the route step should be reported');
+  assert.equal(routeStep.status, 404);
+});
+
+test('checkEndpoint keeps the auth verdict when the unauthenticated probe is also 401', async () => {
+  const result = await checkEndpoint({
+    baseUrl: 'https://api.example.com',
+    apiKey: 'sk-bad',
+    fetchImpl: async () => jsonResponse({ error: 'unauthorized' }, 401),
+  });
+
+  assert.equal(result.verdict, 'auth');
+  const routeStep = result.steps.find((step) => step.id === 'route');
+  assert.ok(routeStep);
+  assert.equal(routeStep.ok, false);
 });
 
 test('countModels tolerates malformed and unexpected payloads', () => {

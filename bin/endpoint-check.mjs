@@ -187,6 +187,7 @@ const STEP_LABEL = {
   auth: 'api key ',
   reach: 'reach   ',
   models: 'models  ',
+  route: 'path    ',
   stream: 'stream  ',
 };
 
@@ -223,14 +224,22 @@ function renderHuman(result, options) {
     out.push('');
     const fixes = {
       'zh-CN': {
-        path: ['  先把 base_url 改成以 /v1 结尾，再跑一次。', '  例：https://api.example.com/v1'],
+        path: [
+          '  先把 base_url 改成以 /v1 结尾，再跑一次。',
+          '  例：https://api.example.com/v1',
+          '  上面的 path 步骤显示不带密钥也是 404，说明路径确实错了，换密钥解决不了。',
+        ],
         auth: ['  到控制台重新复制一枚密钥，确认没有前后空格或换行。', '  用 curl 单独测一次可以排除客户端因素。'],
         rate: ['  降低并发，或加指数退避重试。', '  持续 429 说明额度档位不够。'],
         unreachable: ['  curl -sS -o /dev/null -w "%{http_code}" <base_url>/models 在本机再测一次。'],
         timeout: ['  换一条网络或稍后重试；持续超时多半是线路问题。'],
       },
       en: {
-        path: ['  Change base_url so it ends at /v1, then run again.', '  e.g. https://api.example.com/v1'],
+        path: [
+          '  Change base_url so it ends at /v1, then run again.',
+          '  e.g. https://api.example.com/v1',
+          '  The path step above got a 404 without any key, so the path really is wrong — a new key will not help.',
+        ],
         auth: ['  Copy a fresh key from the console; confirm no stray whitespace.', '  Test with curl once to rule out the client.'],
         rate: ['  Lower concurrency or add exponential backoff.', '  Persistent 429 means the tier is too small.'],
         unreachable: ['  Retry locally: curl -sS -o /dev/null -w "%{http_code}" <base_url>/models'],
