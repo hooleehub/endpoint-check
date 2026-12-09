@@ -1,0 +1,44 @@
+{
+  "name": "openai-endpoint-check",
+  "version": "1.0.0",
+  "description": "Verify an OpenAI-compatible endpoint: reachability, key validity, model list, and streaming support, with an explicit diagnosis instead of a bare status code.",
+  "type": "module",
+  "bin": {
+    "openai-endpoint-check": "bin/endpoint-check.mjs"
+  },
+  "exports": {
+    ".": "./src/check.mjs",
+    "./probe": "./src/probe.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "openai",
+    "openai-compatible",
+    "llm",
+    "api",
+    "base-url",
+    "healthcheck",
+    "cli",
+    "diagnostics"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yongaile/endpoint-check.git"
+  },
+  "homepage": "https://www.yongaile.com/tools/endpoint-check/",
+  "bugs": {
+    "url": "https://github.com/yongaile/endpoint-check/issues"
+  }
+}
